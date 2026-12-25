@@ -1,38 +1,186 @@
 {% extends 'base.html' %}
 
-{% block title %}Home page{% endblock title %}
-{% block context %}
+{% block title %}{{post.title}}{% endblock title %}
 
-<div class="main-wrapper">
-<section class="blog-list px-3 py-5 p-md-5">
-	 <div class="container">
 
-        <div class="item mb-5">
-			 <div class="media-body">
-				<h3 class="title mb-1" style='color:rgb(37, 210, 66);'>{{posts.title}}</h3>
-                    <hr>
-					<div class="intro">{{posts.text}}</div>
-					<br>
-					<div class="meta mb-1">
-						<b style='color:rgb(37, 98, 47);'>Date:</b><span class="date" style='color:rgb(206, 75, 75);'>Published 3 months ago</span>
-					    <b style='color:rgb(37, 98, 47);'>Author:</b><span class="comment" style='color:rgb(206, 75, 75);'>{{posts.author}}</span>
-						<b style='color:rgb(37, 98, 47);'>Topic:</b><span class="time" style='color:rgb(206, 75, 75);'>{{posts.about|lower}}</span>					
-             </div>
-			 <a class="more-link" href="{% url 'home' %}">GO BACK HOME &rarr;</a>
-			<hr>
-			<br>
-			<div style='text-align:end;'>
-				
-			<a href='{% url "edit" posts.id %}' style='background-color:rgb(39, 87, 47);font-size:xx-large;text-decoration:none;color:black;margin:0.5rem;padding:0.5rem'> Edit </a>
-			<a href='{% url "delete" posts.id %}' style='background-color:rgb(210, 43, 43);font-size:xx-large;padding:0.5rem;text-decoration:none;color:black'>Delete</a>
-				
-		</div>
+{% block content %}
 
-	    </div><!--//item-->
-    </div>
+    <main class="post-detail">
+        <article class="post-content">
+            <div class="post-header">
+                <h1>{{post.title}}</h1>
+                <div class="post-meta">
+                    <span class="author"><i class="fas fa-user"></i> {{post.author}}</span>
+                    <span class="date"><i class="fas fa-calendar"></i> {{post.update_time}}Dec</span>
+                    <span class="category"><i class="fas fa-tag"></i> {{post.about}}</span>
+                    <span class="views"><i class="fas fa-eye"></i> {{post.views}}</span>
+                </div>
+            </div>
+
+            <div class="featured-image">
+                <img src="{{post.image.url}}" alt="Post Featured Image">
+            </div>
+
+            <div class="post-body">
+                <p>{{post.text}}.</p>
+            </div>
+        </article>
+        <!-- فرم کامنت -->
+    <section class="comments-section">
+        <h3>Leave a Comment</h3>
+        {% if user.is_authenticated %}
+            <form method="post" class="comment-form">
+                {% csrf_token %}
+                <div class="form-group">
+                    <label for="id_text"><i class="fas fa-comment"></i> Comment:</label>
+                    {{ form.text }}
+                </div>
+                <button type="submit" class="btn btn-success">
+                    <i class="fas fa-paper-plane"></i> Submit
+                </button>
+            </form>
+        {% else %}
+            <p><a href="{% url 'login' %}" class="btn btn-info">Login to post a comment</a></p>
+        {% endif %}
+    </section>
+
+    <!-- لیست کامنت‌ها -->
+   <section class="comments-list">
+    <h3>Comments:</h3>
+    {% for comment in comments %}
+        <div class="comment" id="comment-{{ comment.id }}">
+            <!-- گزینه‌های Edit و Delete در گوشه‌ی راست بالا -->
+            {% if comment.author == user %}
+                <div class="comment-actions">
+                    <a href="#" 
+                       class="edit-comment-btn" 
+                       title="Edit" 
+                       data-comment-id="{{ comment.id }}">
+                        <i class="fas fa-edit"></i>
+                    </a>
+                    <a href="#" 
+                       class="delete-comment-btn" 
+                       title="Delete" 
+                       data-comment-id="{{ comment.id }}">
+                        <i class="fas fa-trash"></i>
+                    </a>
+                </div>
+            {% endif %}
+            <p><strong>{{ comment.author }}</strong> - {{ comment.created|date:"F d, Y H:i" }}</p>
+            <p id="comment-text-{{ comment.id }}">{{ comment.text }}</p>
+        </div>
+    {% empty %}
+        <p>No comments yet.</p>
+    {% endfor %}
 </section>
-</div>
-			    
-			   
-{% endblock context %}
-    
+    </main>
+
+{% endblock content %}
+  
+
+
+{% block script %}
+
+
+<script>
+    document.addEventListener("DOMContentLoaded", function () {
+
+
+        function getCSRFToken() {
+            let cookieValue = null;
+            const cookies = document.cookie.split(';');
+            for (let i = 0; i < cookies.length; i++) {
+                const cookie = cookies[i].trim();
+                if (cookie.startsWith('csrftoken=')) {
+                    cookieValue = cookie.substring('csrftoken='.length);
+                    break;
+                }
+            }
+            return cookieValue;
+        }
+
+
+        // ✅ ویرایش کامنت
+        document.querySelectorAll(".edit-comment-btn").forEach(button => {
+            button.addEventListener("click", function () {
+                let commentId = this.dataset.commentId;
+                let commentTextElement = document.getElementById(`comment-text-${commentId}`);
+                let originalText = commentTextElement.innerText;
+
+
+                let inputField = document.createElement("textarea");
+                inputField.value = originalText;
+                inputField.style.width = "100%";
+                inputField.style.marginBottom = "10px";
+
+
+                let saveButton = document.createElement("button");
+                saveButton.innerText = "💾Save";
+                saveButton.classList.add("btn", "btn-success");
+                saveButton.addEventListener("click", function () {
+                    let newText = inputField.value;
+
+
+                    fetch(`/edit-comment/${commentId}/`, {
+                        method: "POST",
+                        headers: {
+                            "X-CSRFToken": getCSRFToken(),
+                            "Content-Type": "application/x-www-form-urlencoded"
+                        },
+                        body: new URLSearchParams({ "text": newText })
+                    })
+                    .then(response => response.json())
+                    .then(data => {
+                        if (data.message) {
+                            alert(data.message);  // 🎉 نمایش پیام موفقیت
+                            commentTextElement.innerText = newText;
+                            commentTextElement.style.display = "block";
+                            inputField.remove();
+                            saveButton.remove();
+                        } else {
+                            alert(data.error);  // ⚠️ نمایش پیام خطا
+                        }
+                    });
+                });
+
+
+                commentTextElement.style.display = "none";
+                commentTextElement.after(inputField, saveButton);
+            });
+        });
+
+
+        // 🗑️ حذف کامنت
+        document.querySelectorAll(".delete-comment-btn").forEach(button => {
+            button.addEventListener("click", function () {
+                let commentId = this.dataset.commentId;
+                let commentElement = document.getElementById(`comment-${commentId}`);
+
+
+                if (confirm(" Are you sure you want to delete this message?")) {
+                    fetch(`/delete-comment/${commentId}/`, {
+                        method: "POST",
+                        headers: {
+                            "X-CSRFToken": getCSRFToken()
+                        }
+                    })
+                    .then(response => response.json())
+                    .then(data => {
+                        if (data.message) {
+                            alert(data.message);  // 🎉 نمایش پیام موفقیت
+                            commentElement.remove();
+                        } else {
+                            alert(data.error);  // ⚠️ نمایش پیام خطا
+                        }
+                    });
+                }
+            });
+        });
+    });
+</script>
+{% endblock script %}
+
+
+
+
+
